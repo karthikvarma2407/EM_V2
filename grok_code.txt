@@ -1,0 +1,411 @@
+# MDM Level Prediction System: End-to-End Implementation
+
+Below is a complete, implementable blueprint for the MDM Level Prediction System based on your described pipeline. I've fleshed out each layer with code snippets, configurations, and explanations. This uses Python (FastAPI for backend), PostgreSQL for the database, React for the frontend, and OpenAI's API for GPT-5 (assuming availability in 2025; replace with the actual model name if needed). For the feedback loop, we use prompt engineering with few-shot examples rather than full fine-tuning, as specified.
+
+Key assumptions:
+- GPT-5 is accessed via OpenAI API (e.g., `model="gpt-5"`).
+- AMA 2023 guidelines are embedded in the prompt as per your template (with levels: Minimal/Straightforward, Low, Moderate, High). I've used "Straightforward" for the lowest level to align with official terminology, but you can adjust.
+- Preprocessing uses regex and simple NLP (no MedSpacy/UMLS for simplicity; add if needed).
+- Deployment on AWS (EC2/Docker), but adaptable.
+- No PHI removal code included; add HIPAA-compliant scrubbing if required.
+
+---
+
+## 1. Input Data Layer
+
+### Preprocessing Script
+Use Pandas to load Excel/CSV, clean text, normalize data, and convert to JSON for LLM input.
+
+```python
+import pandas as pd
+import json
+import re
+
+def clean_text(text):
+    # Basic cleaning: remove extra spaces, normalize
+    return re.sub(r'\s+', ' ', text.strip()) if text else ''
+
+def normalize_labs(labs_str):
+    # Example: Convert "Lab1: value; Lab2: value" to table-like dict
+    if not labs_str:
+        return {}
+    pairs = re.split(r';|\n', labs_str)
+    return {pair.split(':')[0].strip(): pair.split(':')[1].strip() for pair in pairs if ':' in pair}
+
+def normalize_meds(meds_str):
+    # Example: Split by comma or semicolon into list
+    return [med.strip() for med in re.split(r',|;', meds_str) if med.strip()] if meds_str else []
+
+def preprocess_data(file_path):
+    df = pd.read_excel(file_path)  # or pd.read_csv
+    processed = []
+    for _, row in df.iterrows():
+        record = {
+            "guarantor_id": row["guarantor_id"],
+            "dos": row["dos"],
+            "progress_notes": clean_text(row["progress_notes"]),
+            "past_medical_history": clean_text(row["past_medical_history"]),
+            "assessment_and_plan": clean_text(row["assessment_and_plan"]),
+            "recent_labs": normalize_labs(row["recent_labs"]),
+            "current_visit_labs": normalize_labs(row["current_visit_labs"]),
+            "current_visit_medications": normalize_meds(row["current_visit_medications"]),
+            "outpatient_medications": normalize_meds(row["outpatient_medications"]),
+            "non_rad": clean_text(row["non_rad"])
+        }
+        processed.append(record)
+    return processed
+
+# Usage: processed_records = preprocess_data('patients.xlsx')
+```
+
+This outputs a list of JSON-like dicts ready for the LLM.
+
+---
+
+## 2. Prompting Layer (LLM - GPT-5)
+
+Use your provided prompt template. Call OpenAI API for each record.
+
+```python
+import openai
+
+openai.api_key = 'your-openai-api-key'
+
+PROMPT_TEMPLATE = """
+You are a medical coding expert. Your task is to determine the MDM (Medical Decision Making) level for a patient encounter based on AMA 2023 guidelines.
+
+### Patient Encounter Data
+- Progress Notes: {progress_notes}
+- Past Medical History: {pmh}
+- Assessment & Plan: {a_and_p}
+- Current Visit Labs: {current_visit_labs}
+- Current Visit Medications: {current_visit_meds}
+- Outpatient Medications: {outpatient_meds}
+- Non-radiology Tests: {non_rad}
+
+### Instructions
+1. Evaluate the MDM according to **AMA guidelines (2023)** using the 3 elements:
+   - **Problems** (Number and complexity of problems addressed)
+   - **Data** (Amount and complexity of data reviewed and analyzed)
+   - **Risk** (Risk of complications and morbidity/mortality of management)
+
+2. For each element:
+   - Assign level: Straightforward, Low, Moderate, High.
+   - Justify with **direct citations** from AMA guidelines.
+   - Point to exact patient record evidence that supports your reasoning.
+
+3. Derive the **Final MDM Level** according to AMA rules:
+   - Final MDM is the highest level reached by 2 of 3 elements.
+
+### Output JSON Schema
+{{
+  "guarantor_id": "{id}",
+  "dos": "{date}",
+  "problems": {{
+      "level": "Moderate",
+      "justification": "...",
+      "guideline_reference": "AMA MDM Table 1, 2023"
+  }},
+  "data": {{
+      "level": "Low",
+      "justification": "...",
+      "guideline_reference": "AMA MDM Table 2, 2023"
+  }},
+  "risk": {{
+      "level": "Moderate",
+      "justification": "...",
+      "guideline_reference": "AMA MDM Table 3, 2023"
+  }},
+  "final_mdm": {{
+      "level": "Moderate",
+      "justification": "2 of 3 elements are Moderate",
+      "guideline_reference": "AMA 2023 MDM Scoring Rules"
+  }}
+}}
+"""
+
+def get_mdm_prediction(record):
+    prompt = PROMPT_TEMPLATE.format(
+        progress_notes=record["progress_notes"],
+        pmh=record["past_medical_history"],
+        a_and_p=record["assessment_and_plan"],
+        current_visit_labs=json.dumps(record["current_visit_labs"]),
+        current_visit_meds=json.dumps(record["current_visit_medications"]),
+        outpatient_meds=json.dumps(record["outpatient_medications"]),
+        non_rad=record["non_rad"],
+        id=record["guarantor_id"],
+        date=record["dos"]
+    )
+    response = openai.ChatCompletion.create(
+        model="gpt-5",  # Assuming GPT-5 model
+        messages=[{"role": "system", "content": prompt}],
+        temperature=0.0  # Deterministic output
+    )
+    try:
+        return json.loads(response.choices[0].message.content)
+    except:
+        return None  # Handle malformed output
+```
+
+---
+
+## 3. Processing Layer
+
+FastAPI backend to handle upload, preprocessing, LLM calls, and DB storage.
+
+```python
+from fastapi import FastAPI, UploadFile, File
+from sqlalchemy import create_engine, Column, Integer, String, ForeignKey, DateTime
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker
+import json
+from datetime import datetime
+# Import preprocess_data, get_mdm_prediction from above
+
+app = FastAPI()
+Base = declarative_base()
+engine = create_engine('postgresql://user:pass@localhost/mdm_db')
+Session = sessionmaker(bind=engine)
+
+# DB Models (defined in section 4, assume created)
+
+@app.post("/process_excel")
+async def process_excel(file: UploadFile = File(...)):
+    # Save and process file
+    with open("temp.xlsx", "wb") as f:
+        f.write(await file.read())
+    records = preprocess_data("temp.xlsx")
+    session = Session()
+    results = []
+    for record in records:
+        prediction = get_mdm_prediction(record)
+        if not prediction:
+            # Retry logic: try again once
+            prediction = get_mdm_prediction(record)
+        if prediction:
+            # Validate JSON schema (use jsonschema lib if needed)
+            patient = Patient(guarantor_id=record["guarantor_id"], dos=record["dos"], ...)  # Fill fields
+            session.add(patient)
+            session.commit()
+            mdm_pred = MDMPrediction(patient_id=patient.id, problems_level=prediction["problems"]["level"], ...)  # Fill
+            session.add(mdm_pred)
+            session.commit()
+            results.append(prediction)
+    return {"results": results}
+
+# Error handling: Use try-except around LLM call
+```
+
+Run with `uvicorn main:app --reload`.
+
+---
+
+## 4. Database Schema
+
+PostgreSQL schema.
+
+```sql
+CREATE TABLE patients (
+    id SERIAL PRIMARY KEY,
+    guarantor_id VARCHAR(50),
+    dos DATE,
+    progress_notes TEXT,
+    past_medical_history TEXT,
+    assessment_and_plan TEXT,
+    recent_labs JSONB,
+    current_visit_labs JSONB,
+    current_visit_medications JSONB,
+    outpatient_medications JSONB,
+    non_rad TEXT,
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE mdm_predictions (
+    id SERIAL PRIMARY KEY,
+    patient_id INTEGER REFERENCES patients(id),
+    problems_level VARCHAR(20),
+    problems_justification TEXT,
+    data_level VARCHAR(20),
+    data_justification TEXT,
+    risk_level VARCHAR(20),
+    risk_justification TEXT,
+    final_level VARCHAR(20),
+    guideline_refs TEXT,
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE feedback (
+    id SERIAL PRIMARY KEY,
+    prediction_id INTEGER REFERENCES mdm_predictions(id),
+    corrected_problems_level VARCHAR(20),
+    corrected_data_level VARCHAR(20),
+    corrected_risk_level VARCHAR(20),
+    corrected_final_level VARCHAR(20),
+    comment TEXT,
+    validated_by VARCHAR(100),
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+Use JSONB for structured labs/meds.
+
+---
+
+## 5. Front-End UI (Human Validation Portal)
+
+React app with Tailwind CSS. Structure: App.js with routes for Viewer, Validator, Dashboard.
+
+### Setup
+- `npx create-react-app mdm-ui`
+- Add Tailwind: `npm install tailwindcss postcss autoprefixer`, configure.
+- Use React Router, Axios for API calls.
+
+### Key Components
+
+**PatientViewer.js**
+```jsx
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+
+const PatientViewer = ({ patientId }) => {
+  const [patient, setPatient] = useState(null);
+  const [prediction, setPrediction] = useState(null);
+
+  useEffect(() => {
+    axios.get(`/api/patient/${patientId}`).then(res => setPatient(res.data));
+    axios.get(`/api/prediction/${patientId}`).then(res => setPrediction(res.data));
+  }, [patientId]);
+
+  return (
+    <div className="p-4">
+      <h2>Patient Record</h2>
+      <pre>{JSON.stringify(patient, null, 2)}</pre>
+      <h2>MDM Prediction</h2>
+      <div>
+        <p>Problems: {prediction?.problems.level} - {prediction?.problems.justification}</p>
+        {/* Similar for data, risk, final */}
+        <p>Guideline: {prediction?.problems.guideline_reference}</p>
+      </div>
+    </div>
+  );
+};
+```
+
+**ValidatorPanel.js**
+```jsx
+import React, { useState } from 'react';
+import axios from 'axios';
+
+const ValidatorPanel = ({ predictionId }) => {
+  const [corrections, setCorrections] = useState({
+    problems: '', data: '', risk: '', final: '', comment: ''
+  });
+
+  const handleChange = (e) => setCorrections({ ...corrections, [e.target.name]: e.target.value });
+
+  const submit = () => {
+    axios.post('/api/feedback', { predictionId, ...corrections });
+  };
+
+  return (
+    <div className="p-4">
+      <select name="problems" onChange={handleChange}>
+        <option>Straightforward</option><option>Low</option><option>Moderate</option><option>High</option>
+      </select>
+      {/* Similar dropdowns for data, risk, final */}
+      <textarea name="comment" onChange={handleChange} placeholder="Comments"></textarea>
+      <button onClick={submit} className="bg-blue-500 text-white p-2">Save Feedback</button>
+    </div>
+  );
+};
+```
+
+**FeedbackDashboard.js**
+```jsx
+// Similar: Fetch all feedback via API, filter by date/coder, show mismatches (e.g., where prediction != corrected)
+const FeedbackDashboard = () => {
+  // Use useState for filters, table display with mismatches highlighted
+};
+```
+
+Backend endpoints in FastAPI for /api/patient, /api/prediction, /api/feedback (query DB).
+
+---
+
+## 6. Feedback Loop & Continuous Improvement
+
+Nightly script (run via cron/Airflow) to pull feedback, generate few-shot examples, update prompt.
+
+```python
+import pandas as pd
+from sqlalchemy import text
+
+def update_prompt_with_feedback():
+    session = Session()
+    feedback_df = pd.read_sql("SELECT * FROM feedback JOIN mdm_predictions ON feedback.prediction_id = mdm_predictions.id", engine)
+    
+    # Summarize errors: Group by mismatch types
+    mismatches = feedback_df[feedback_df['problems_level'] != feedback_df['corrected_problems_level']]  # etc.
+    print(f"Recurring errors: {mismatches.groupby('problems_level').count()}")
+    
+    # Generate few-shot examples
+    few_shots = []
+    for _, row in feedback_df.iterrows():
+        example = f"Example: For patient with [data summary], predicted {row['problems_level']}, but corrected to {row['corrected_problems_level']}. Reason: {row['comment']}"
+        few_shots.append(example)
+    
+    # Update global PROMPT_TEMPLATE with few-shots (top 5 recent)
+    global PROMPT_TEMPLATE
+    PROMPT_TEMPLATE += "\n### Few-Shot Corrections\n" + "\n".join(few_shots[-5:])
+    
+    # Calculate accuracy
+    total = len(feedback_df)
+    accurate = len(feedback_df[(feedback_df['problems_level'] == feedback_df['corrected_problems_level']) & ...])  # All match
+    accuracy = accurate / total if total > 0 else 0
+    if accuracy >= 0.98:
+        print("Stopping updates: Accuracy >= 98%")
+        # Logic to disable cron if needed
+
+# Cron: 0 0 * * * python feedback_loop.py
+```
+
+Use Airflow for scheduling: Define DAG with task calling this function.
+
+---
+
+## 7. Deployment Plan
+
+- **Backend**: FastAPI in Docker: 
+  ```dockerfile
+  FROM python:3.12
+  WORKDIR /app
+  COPY . .
+  RUN pip install -r requirements.txt  # Include fastapi, uvicorn, pandas, openai, sqlalchemy, psycopg2
+  CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "80"]
+  ```
+
+- **Frontend**: React build in Docker/Nginx:
+  ```dockerfile
+  FROM node:18 as build
+  WORKDIR /app
+  COPY . .
+  RUN npm install && npm run build
+  FROM nginx:alpine
+  COPY --from=build /app/build /usr/share/nginx/html
+  ```
+
+- **Database**: PostgreSQL Docker: `docker run -e POSTGRES_PASSWORD=pass -p 5432:5432 postgres`
+- **LLM Calls**: Secure API key in env vars.
+- **Job Scheduler**: Airflow Docker compose.
+- **Full Deployment**: Docker Compose YAML for all services. Deploy to AWS ECS or EC2. Use S3 for file uploads.
+
+---
+
+## 8. Example End-to-End Flow
+
+1. Upload Excel via FastAPI endpoint → Preprocess → LLM predictions → Store in DB.
+2. Open UI (e.g., localhost:3000) → View patient/prediction → Submit corrections.
+3. Nightly job pulls feedback → Updates prompt with few-shots → Improves future predictions.
+4. Monitor accuracy in dashboard; halt updates at 98%.
+
+This system ensures AMA-compliant, traceable predictions with human feedback for continuous improvement. Test thoroughly with sample data! If needed, expand with authentication (JWT) or more NLP.
