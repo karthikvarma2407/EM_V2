@@ -1,0 +1,77 @@
+I want a full MDM Level Prediction System built around AMA 2023 guidelines, using GPT-5 (LLM) + a feedback loop with UI + database for storage + retraining from feedback. Let’s break it down into an end-to-end project pipeline:
+Project Pipeline: MDM Level Prediction with GPT-5
+1. Input Data Layer
+• Source: Excel/CSV file, each row = one patient encounter.
+• Columns (example): 
+• guarantor_id
+• dos (date of service)
+• progress_notes
+• past_medical_history
+• assessment_and_plan
+• recent_labs
+• current_visit_labs
+• current_visit_medications
+• outpatient_medications
+• non_rad (non-radiology procedures/tests)
+✅ Preprocessing:
+• Clean text (remove PHI if required).
+• Normalize labs, medications, and diagnoses into structured tables (using regex + MedSpacy/UMLS).
+• Convert each patient record into a structured JSON block (inputs to the LLM).
+2. Prompting Layer (LLM - GPT-5)
+You need structured prompts per AMA MDM table:
+Prompt Template
+You are a medical coding expert. Your task is to determine the MDM (Medical Decision Making) level for a patient encounter based on AMA 2023 guidelines. ### Patient Encounter Data - Progress Notes: {progress_notes} - Past Medical History: {pmh} - Assessment & Plan: {a_and_p} - Current Visit Labs: {current_visit_labs} - Current Visit Medications: {current_visit_meds} - Outpatient Medications: {outpatient_meds} - Non-radiology Tests: {non_rad} ### Instructions 1. Evaluate the MDM according to **AMA guidelines (2023)** using the 3 elements: - **Problems** (Number and complexity of problems addressed) - **Data** (Amount and complexity of data reviewed and analyzed) - **Risk** (Risk of complications and morbidity/mortality of management) 2. For each element: - Assign level: Minimal, Low, Moderate, High. - Justify with **direct citations** from AMA guidelines. - Point to exact patient record evidence that supports your reasoning. 3. Derive the **Final MDM Level** according to AMA rules: - Final MDM is the highest level reached by 2 of 3 elements. ### Output JSON Schema { "guarantor_id": "{id}", "dos": "{date}", "problems": { "level": "Moderate", "justification": "...", "guideline_reference": "AMA MDM Table 1, 2023" }, "data": { "level": "Low", "justification": "...", "guideline_reference": "AMA MDM Table 2, 2023" }, "risk": { "level": "Moderate", "justification": "...", "guideline_reference": "AMA MDM Table 3, 2023" }, "final_mdm": { "level": "Moderate", "justification": "2 of 3 elements are Moderate", "guideline_reference": "AMA 2023 MDM Scoring Rules" } } 
+3. Processing Layer
+• Use Python + FastAPI backend pipeline: 
+• Load Excel → Pandas → preprocess.
+• For each row, call GPT-5 with structured prompt.
+• Parse JSON response and validate schema.
+• Save output into PostgreSQL/MySQL.
+✅ Add error handling (e.g., retry if LLM output is malformed).
+4. Database Schema
+Example (PostgreSQL):
+patients table
+• id, guarantor_id, dos, progress_notes, labs, meds, etc.
+mdm_predictions table
+• id, patient_id (FK), problems_level, problems_justification, data_level, data_justification, risk_level, risk_justification, final_level, guideline_refs, timestamp
+feedback table
+• id, prediction_id (FK), corrected_problems_level, corrected_data_level, corrected_risk_level, corrected_final_level, comment, validated_by, timestamp
+5. Front-End UI (Human Validation Portal)
+Use React + Tailwind + FastAPI backend:
+Features:
+• Patient Viewer:
+• Show structured record (notes, meds, labs).
+• Show GPT-5 prediction (Problems, Data, Risk, Final).
+• Show guideline citation + justification.
+• Validator Panel:
+• Dropdown to correct each element (Problems, Data, Risk, Final).
+• Textbox for feedback comments.
+• Save corrections to DB.
+• Feedback Dashboard:
+• View all past validations.
+• Option to filter by coder, date, patient ID.
+• Summary of where GPT-5 predictions mismatch human feedback.
+6. Feedback Loop & Continuous Improvement
+• A nightly batch job (cron / Airflow / Prefect): 
+• Pull all feedback from DB.
+• Summarize recurring errors.
+• Update the system prompt with feedback (few-shot correction).
+• Track running accuracy.
+• Stop when human agreement ≥ 98%.
+7. Deployment Plan
+• Backend: FastAPI (LLM calls, DB insertions).
+• Frontend: React/Tailwind UI served via Nginx.
+• Database: PostgreSQL/MySQL.
+• LLM Calls: GPT-5 via OpenAI API.
+• Job Scheduler: Airflow/Prefect for nightly retraining & feedback incorporation.
+• Deployment: Docker containers on AWS/GCP/Azure.
+8. Example End-to-End Flow
+• Upload patient Excel → pipeline runs → predictions stored.
+• Human opens UI → reviews patient → validates MDM level.
+• Feedback saved → nightly cron updates prompt with corrected examples.
+• Over time, LLM accuracy increases → stop updating when ≥98%.
+✅ This setup ensures:
+• Structured AMA-compliant prediction
+• Traceability (citations + evidence)
+• Human-in-the-loop validation
+• Continuous improvement to 98% accuracy
