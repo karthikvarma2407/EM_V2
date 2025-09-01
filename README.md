@@ -278,3 +278,27 @@ For support and questions:
 - [FastAPI Documentation](https://fastapi.tiangolo.com/)
 - [React Documentation](https://reactjs.org/)
 - [Tailwind CSS Documentation](https://tailwindcss.com/) 
+
+
+
+
+Project: EOB Document Splitting and Entity Extraction
+• Engineered a scalable and format-agnostic pipeline for processing Explanation of Benefits 
+(EOB) documents.
+• Employed Azure Document Intelligence OCR and PyPDF2 to segment documents by 
+patient, achieving seamless handling of complex PDFs.
+• Developed LLM-based entity extraction using Azure OpenAI GPT-4o, identifying patient 
+name, service dates, insurers, and codes.
+• Designed logic for identifying the most probable denial reason, leveraging GPT-4o’s 
+reasoning capabilities.
+• Achieved 95%+ accuracy with built-in validation and fallback mechanisms. 
+• Tech Stack: Azure OpenAI (GPT-4o), Azure Document Intelligence, PyPDF2, Prompt 
+Engineering, REST APIsProject: Clinical Notes Analysis – ICD/CPT Code Extraction and MDM Level Prediction
+• Designed an end-to-end pipeline to extract diagnoses (ICD codes), procedures (CPT codes), 
+and MDM level from clinical notes.
+• Utilized modular prompting workflows: diagnosis extraction, ICD mapping, procedure 
+mapping, and MDM prediction.
+• Used Chain-of-Thought prompting, role-based prompting, and post-processing with rulebased filters.
+• Resulted in reduced manual coding time and consistent claim preparation. 
+Tech Stack: Azure OpenAI (GPT-4o), Python, Prompt Engineering, ICD/CPT Ontologies, 
+Chain-of-Thought
