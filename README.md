@@ -302,3 +302,17 @@ mapping, and MDM prediction.
 • Resulted in reduced manual coding time and consistent claim preparation. 
 Tech Stack: Azure OpenAI (GPT-4o), Python, Prompt Engineering, ICD/CPT Ontologies, 
 Chain-of-Thought
+
+
+
+
+I would like to formally submit my resignation. 
+
+Over the past months, I have contributed significantly to multiple projects. I successfully led the EOB project, managing the development process and team under very tight deadlines, delivering it to production with strong accuracy. Despite this, I did not seek personal credit for my contributions, yet I was still treated poorly.
+
+I have also been working on the Patient Indexing project, which is close to completion, as well as the E&M project. The E&M project involved coordinating with multiple people while working with a very limited amount of data. Unfortunately, due to a lack of cooperation and support from management, the project kept facing delays—despite my plan to have it in production by June. Instead of addressing these issues, the blame was placed solely on me, which has been very discouraging.
+
+While the work itself has been challenging and rewarding, the constant non-work-related pressures, lack of cooperation among teams, and unfair treatment have created unnecessary stress. I have been finding it increasingly difficult to continue in such an environment, and yesterday marked a breaking point for me. 
+
+After much consideration, I believe it is best for me to step away, and I want to be relieved at the earliest possible opportunity, as I no longer find this environment right for me.
+
