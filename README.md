@@ -277,7 +277,34 @@ For support and questions:
 - [AMA 2023 MDM Guidelines](https://www.ama-assn.org/)
 - [FastAPI Documentation](https://fastapi.tiangolo.com/)
 - [React Documentation](https://reactjs.org/)
-- [Tailwind CSS Documentation](https://tailwindcss.com/) 
+- [Tailwind CSS 
+
+Subject: A Heartfelt Goodbye ✨
+
+Dear All,
+
+When I first received the offer from Primera, it came at the very last moment. I had other plans at the time, but destiny had its own way of guiding me — and looking back today, I can confidently say that joining Primera was one of the best decisions I’ve ever made.
+
+In just a span of one and a half years, I’ve grown tremendously — both professionally and personally. I’ve learned so much in every aspect of life and I genuinely feel I’ve become a better version of myself. For that, I’m deeply grateful to each and every one of you who has been a part of this journey.
+
+Working on the various projects here has been nothing short of transformative. From collaborating with brilliant minds to solving challenging problems, every project has taught me something new. A special mention goes to Krishna, from whom I’ve learned invaluable lessons about leadership, problem-solving, and team spirit. Each experience, whether stressful or smooth, has been incredibly rewarding and has shaped me into who I am today.
+
+More than just work, what I’ll cherish the most are the friendships I’ve built here — friendships that I know will last a lifetime. Each one of you has played an important role in my journey, and the moments we shared will always hold a special place in my heart.
+
+There have been countless good moments and a few tough ones too, but I believe every experience — good or bad — carries a lesson. Primera has taught me so much: friendship, leadership, resilience, handling pressure, and above all, the power of teamwork.
+
+As I move on to the next chapter of my career, I carry with me all the memories, lessons, and bonds we’ve built together. I will truly miss you all, and I want you to know that I’ll remember each and every one of you.
+
+Please feel free to stay in touch — you can reach me anytime at 9032805037.
+
+Thank you once again for the support, the encouragement, and for simply being such a wonderful part of this journey. I’ll forever cherish every moment I’ve spent here.
+
+Wishing you all continued success and happiness ahead.
+
+Warm regards,
+[Your Name]
+
+
 
 
 
